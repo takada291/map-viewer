@@ -1,4 +1,4 @@
-const CACHE_NAME = 'map-viewer-v4.8.0'; /* バージョンを更新 */
+const CACHE_NAME = 'map-viewer-v4.9.0'; /* バージョンを更新 */
 const ASSETS = [
   './',
   './index.html',
