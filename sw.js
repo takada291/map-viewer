@@ -1,4 +1,4 @@
-const CACHE_NAME = 'map-viewer-v4.7.0'; /* バージョンを更新 */
+const CACHE_NAME = 'map-viewer-v4.8.0'; /* バージョンを更新 */
 const ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ self.addEventListener('install', (event) => {
 
 // 2. ネットワーク優先（Network First）戦略
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {

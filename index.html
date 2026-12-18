@@ -120,13 +120,73 @@
             border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%;
         }
 
+        /* ★v4.8: 林道レイヤー（オフラインキャッシュ対応）UI */
+        .rindo-section h3 { color: #c2185b; border-bottom-color: #f8bbd0; }
+        .rindo-btn-row { display: flex; gap: 5px; margin-top: 4px; }
+        button.rindo-fetch-btn {
+            flex: 1; font-size: 11px; padding: 6px 4px;
+            background: #e91e63; color: white; border: none; border-radius: 4px;
+            font-weight: bold; cursor: pointer;
+        }
+        button.rindo-fetch-btn:hover { background: #c2185b; }
+        button.rindo-fetch-btn:disabled { background: #ccc; cursor: not-allowed; }
+        button.rindo-clear-btn {
+            font-size: 11px; padding: 6px 8px;
+            background: #6c757d; color: white; border: none; border-radius: 4px;
+            font-weight: bold; cursor: pointer;
+        }
+        button.rindo-clear-btn:hover { background: #5a6268; }
+        .rindo-check-row {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: center;
+        }
+        .rindo-check-row label {
+            display: inline-flex; align-items: center; gap: 3px;
+            margin: 0; font-size: 11px; color: #333; cursor: pointer; user-select: none;
+        }
+        .rindo-status {
+            font-size: 10.5px; color: #555; margin-top: 5px;
+            background: #fce4ec; border: 1px solid #f8bbd0; border-radius: 4px;
+            padding: 3px 6px; line-height: 1.4;
+        }
+        .rindo-label-wrapper { pointer-events: none; }
+        .rindo-label {
+            position: relative;
+            transform: translate(-50%, -50%);
+            display: inline-block;
+            font-size: 11px;
+            font-weight: bold;
+            color: #ad1457;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1.5px solid #ff1493;
+            padding: 1px 5px;
+            border-radius: 3px;
+            white-space: nowrap;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+            pointer-events: none;
+        }
+        .rindo-popup { font-size: 12px; line-height: 1.5; min-width: 190px; max-width: 260px; }
+        .rindo-popup-title {
+            font-weight: bold; font-size: 13px; color: #ad1457;
+            border-bottom: 2px solid #ff1493; padding-bottom: 3px; margin-bottom: 6px;
+        }
+        .rindo-popup table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
+        .rindo-popup th, .rindo-popup td {
+            border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: top; font-size: 11.5px;
+        }
+        .rindo-popup th { color: #555; white-space: nowrap; width: 34%; font-weight: bold; }
+        .rindo-popup-footer {
+            font-size: 10.5px; color: #777; display: flex; justify-content: space-between; align-items: center; margin-top: 4px;
+        }
+        .rindo-popup-footer a { color: #1976d2; text-decoration: none; }
+        .rindo-popup-footer a:hover { text-decoration: underline; }
+
         .leaflet-bottom.leaflet-right { margin-bottom: 200px !important; }
     </style>
 </head>
 <body>
     <div id="controls">
         <button id="toggle-panel" onclick="toggleControls()">−</button>
-        <h1>林小班図 v4.7</h1>
+        <h1>林小班図 v4.8</h1>
         <div id="panel-content">
             <div class="layer-group">
                 <h3>レイヤー1 (奥/下)</h3>
@@ -149,6 +209,19 @@
                     <label>右上 (北東)</label><div class="coord-row"><input type="number" id="neLat2" step="0.000001"><input type="number" id="neLng2" step="0.000001"></div>
                     <button class="redraw-btn" onclick="manualRedraw(2)">再描画</button>
                 </details>
+            </div>
+            <div class="layer-group rindo-section">
+                <h3>🛣️ 林道 (OSM・オフライン保存)</h3>
+                <div class="rindo-btn-row">
+                    <button id="btnRindoFetch" class="rindo-fetch-btn" onclick="fetchAndCacheRindo()">🛣️ 現在範囲を取得・保存</button>
+                    <button class="rindo-clear-btn" onclick="clearRindoCache()" title="保存済み林道キャッシュを消去">🗑️</button>
+                </div>
+                <div class="rindo-check-row">
+                    <label><input type="checkbox" id="toggleRindoShow" checked onchange="toggleRindoVisibility()"> 林道表示</label>
+                    <label><input type="checkbox" id="toggleRindoLabel" checked onchange="renderRindoLabels()"> 路線名</label>
+                    <label title="チェックONで既存キャッシュを消さずに別エリアの林道を追加保存します"><input type="checkbox" id="chkRindoAppend"> 追加保存</label>
+                </div>
+                <div id="rindoStatus" class="rindo-status">林道キャッシュ: 未保存</div>
             </div>
         </div>
     </div>
@@ -187,6 +260,12 @@
 
         const map = L.map('map', { zoomControl: false, layers: [gsiStd] }).setView([36.064, 136.220], 14);
         L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        // レイヤー1・2の画像（overlayPane: 400）より上に林道（450）、さらに上にGPS（460）を配置
+        map.createPane('rindoPane');
+        map.getPane('rindoPane').style.zIndex = 450;
+        map.createPane('gpsPane');
+        map.getPane('gpsPane').style.zIndex = 460;
 
         const baseMaps = {
             "地理院地図 (標準)": gsiStd, "地理院地図 (オルソ)": gsiOrtho, "傾斜量図 (地形把握)": slope, 
@@ -267,7 +346,7 @@
                         const lat = pos.coords.latitude, lng = pos.coords.longitude;
                         coordDisplay.innerText = `緯度: ${lat.toFixed(6)} / 経度: ${lng.toFixed(6)}`;
                         if (!gpsMarker) {
-                            gpsMarker = L.circleMarker([lat, lng], { color: 'white', weight: 4, fillColor: 'red', fillOpacity: 1, radius: 12 }).addTo(map);
+                            gpsMarker = L.circleMarker([lat, lng], { pane: 'gpsPane', color: 'white', weight: 4, fillColor: 'red', fillOpacity: 1, radius: 12 }).addTo(map);
                             focusOnLocation(lat, lng);
                         } else { gpsMarker.setLatLng([lat, lng]); }
                     },
@@ -418,6 +497,489 @@
             map.setView([lat, lng], 16);
             alert("QRコードの座標データを読み込みました！");
         }
+
+        // ==========================================
+        // ★v4.8: OpenStreetMap（Overpass API）林道線形データ ＋ IndexedDBオフラインキャッシュ
+        // ==========================================
+        const OVERPASS_ENDPOINTS = [
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter',
+            'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+        ];
+        const MIN_RINDO_ZOOM = 12;
+        const RINDO_DB_NAME = 'RinshobanRindoDB';
+        const RINDO_STORE_NAME = 'rindo_cache';
+        const RINDO_CACHE_KEY = 'latest';
+
+        let rindoLayerGroup = null;
+        let rindoLabelGroup = null;
+        let rindoWays = [];
+        let rindoUpdatedAt = null;
+        let rindoFetching = false;
+
+        const SURFACE_JA = {
+            asphalt: 'アスファルト舗装',
+            concrete: 'コンクリート舗装',
+            'concrete:lanes': 'コンクリート舗装（轍）',
+            'concrete:plates': 'コンクリート舗装（平板）',
+            paved: '舗装',
+            unpaved: '未舗装',
+            gravel: '砂利',
+            fine_gravel: '細砂利・砕石',
+            compacted: '締固め砂利・砕石',
+            pebblestone: '玉砂利',
+            dirt: '土・ダート',
+            earth: '土',
+            ground: '未整備（地面）',
+            mud: '泥濘・ぬかるみ',
+            sand: '砂',
+            grass: '草地',
+            wood: '木道・丸太',
+            rock: '岩盤・砕石',
+            cobblestone: '石畳'
+        };
+
+        const TRACKTYPE_JA = {
+            grade1: 'G1（舗装・非常に堅固）',
+            grade2: 'G2（締固め砂利・概ね良好）',
+            grade3: 'G3（砂利と土の混合）',
+            grade4: 'G4（未舗装・轍/軟弱あり）',
+            grade5: 'G5（荒れ・草木繁茂/不明瞭）'
+        };
+
+        const HIGHWAY_JA = {
+            track: '林道・作業道 (track)',
+            unclassified: '一般道・基幹林道 (unclassified)',
+            tertiary: '地方道・基幹林道 (tertiary)',
+            service: '連絡路・作業路 (service)',
+            residential: '生活道路 (residential)',
+            path: '歩道・小道 (path)',
+            road: '種別未分類 (road)'
+        };
+
+        const ACCESS_JA = {
+            yes: '通行可',
+            no: '通行止め',
+            private: '関係者以外立入禁止',
+            forestry: '林業関係者のみ',
+            agricultural: '農林業車両のみ',
+            permissive: '条件付き通行可',
+            destination: '目的地車両のみ',
+            customers: '関係者のみ',
+            discouraged: '通行非推奨'
+        };
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+        }
+
+        function formatSurfaceTag(val) {
+            if (!val) return '未登録';
+            const key = String(val).toLowerCase().trim();
+            return SURFACE_JA[key] || val;
+        }
+
+        function formatTracktypeTag(val) {
+            if (!val) return '未登録';
+            const key = String(val).toLowerCase().trim();
+            return TRACKTYPE_JA[key] || val;
+        }
+
+        function formatWidthTag(val) {
+            if (!val) return '未登録';
+            const sVal = String(val).trim();
+            return /^[0-9.]+$/.test(sVal) ? `${sVal} m` : sVal;
+        }
+
+        function formatAccessInfo(tags) {
+            const parts = [];
+            if (tags.access) {
+                const k = tags.access.toLowerCase();
+                parts.push(`一般: ${ACCESS_JA[k] || tags.access}`);
+            }
+            if (tags.motor_vehicle) {
+                const k = tags.motor_vehicle.toLowerCase();
+                parts.push(`自動車: ${ACCESS_JA[k] || tags.motor_vehicle}`);
+            } else if (tags.vehicle) {
+                const k = tags.vehicle.toLowerCase();
+                parts.push(`車両: ${ACCESS_JA[k] || tags.vehicle}`);
+            }
+            if (tags['4wd_only'] === 'yes') parts.push('四駆推奨');
+            if (tags.maxwidth) parts.push(`幅制限: ${formatWidthTag(tags.maxwidth)}`);
+            if (tags.maxweight) parts.push(`重量制限: ${tags.maxweight}`);
+            if (tags.smoothness) parts.push(`路面平滑度: ${tags.smoothness}`);
+            return parts.length > 0 ? parts.join(' ／ ') : '特記なし（未登録）';
+        }
+
+        function computeLineLengthAndMid(latlngs) {
+            if (!latlngs || latlngs.length < 2) return { lengthM: 0, midLatLng: latlngs ? latlngs[0] : null };
+            let total = 0;
+            const segLens = [];
+            for (let i = 0; i < latlngs.length - 1; i++) {
+                const d = map.distance(latlngs[i], latlngs[i + 1]);
+                segLens.push(d);
+                total += d;
+            }
+            const half = total / 2;
+            let acc = 0;
+            for (let i = 0; i < segLens.length; i++) {
+                if (acc + segLens[i] >= half && segLens[i] > 0) {
+                    const r = (half - acc) / segLens[i];
+                    const a = latlngs[i], b = latlngs[i + 1];
+                    return {
+                        lengthM: total,
+                        midLatLng: [a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r]
+                    };
+                }
+                acc += segLens[i];
+            }
+            return { lengthM: total, midLatLng: latlngs[Math.floor(latlngs.length / 2)] };
+        }
+
+        function buildRindoPopupHtml(way) {
+            const t = way.tags || {};
+            const title = way.name || '名称未登録の林道・作業道';
+            const lenStr = way.lengthM >= 1000
+                ? `約 ${(way.lengthM / 1000).toFixed(2)} km (${Math.round(way.lengthM).toLocaleString()} m)`
+                : `約 ${Math.round(way.lengthM).toLocaleString()} m`;
+            const hwLabel = HIGHWAY_JA[(t.highway || '').toLowerCase()] || (t.highway || '不明');
+
+            let extraRows = '';
+            if (t.alt_name && t.alt_name !== title) extraRows += `<tr><th>別名</th><td>${escapeHtml(t.alt_name)}</td></tr>`;
+            if (t.ref) extraRows += `<tr><th>路線番号</th><td>${escapeHtml(t.ref)}</td></tr>`;
+            if (t.operator || t.owner) extraRows += `<tr><th>管理・所有</th><td>${escapeHtml(t.operator || t.owner)}</td></tr>`;
+            if (t.incline) extraRows += `<tr><th>勾配表記</th><td>${escapeHtml(t.incline)}</td></tr>`;
+            if (t.note || t.description) extraRows += `<tr><th>備考</th><td>${escapeHtml(t.note || t.description)}</td></tr>`;
+
+            return `
+                <div class="rindo-popup">
+                    <div class="rindo-popup-title">🛣️ ${escapeHtml(title)}</div>
+                    <table>
+                        <tr><th>幅員</th><td><strong>${escapeHtml(formatWidthTag(t.width))}</strong></td></tr>
+                        <tr><th>路面</th><td>${escapeHtml(formatSurfaceTag(t.surface))}</td></tr>
+                        <tr><th>路面グレード</th><td>${escapeHtml(formatTracktypeTag(t.tracktype))}</td></tr>
+                        <tr><th>通行・車両</th><td>${escapeHtml(formatAccessInfo(t))}</td></tr>
+                        <tr><th>区間延長</th><td>${lenStr}</td></tr>
+                        <tr><th>種別</th><td>${escapeHtml(hwLabel)}</td></tr>
+                        ${extraRows}
+                    </table>
+                    <div class="rindo-popup-footer">
+                        <span>出典: OpenStreetMap</span>
+                        <a href="https://www.openstreetmap.org/way/${way.id}" target="_blank" rel="noopener">OSM詳細 ↗</a>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- IndexedDB 操作 ---
+        function openRindoDB() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) {
+                    reject(new Error('このブラウザはIndexedDBに対応していません'));
+                    return;
+                }
+                const req = indexedDB.open(RINDO_DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(RINDO_STORE_NAME)) {
+                        db.createObjectStore(RINDO_STORE_NAME);
+                    }
+                };
+                req.onsuccess = (e) => resolve(e.target.result);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveRindoToIDB(record) {
+            const db = await openRindoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(RINDO_STORE_NAME, 'readwrite');
+                tx.objectStore(RINDO_STORE_NAME).put(record, RINDO_CACHE_KEY);
+                tx.oncomplete = () => { db.close(); resolve(); };
+                tx.onerror = (e) => { db.close(); reject(e.target.error); };
+            });
+        }
+
+        async function loadRindoFromIDB() {
+            const db = await openRindoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(RINDO_STORE_NAME, 'readonly');
+                const req = tx.objectStore(RINDO_STORE_NAME).get(RINDO_CACHE_KEY);
+                req.onsuccess = () => { db.close(); resolve(req.result || null); };
+                req.onerror = (e) => { db.close(); reject(e.target.error); };
+            });
+        }
+
+        async function deleteRindoFromIDB() {
+            const db = await openRindoDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(RINDO_STORE_NAME, 'readwrite');
+                tx.objectStore(RINDO_STORE_NAME).delete(RINDO_CACHE_KEY);
+                tx.oncomplete = () => { db.close(); resolve(); };
+                tx.onerror = (e) => { db.close(); reject(e.target.error); };
+            });
+        }
+
+        function formatShortTimestamp(isoStr) {
+            if (!isoStr) return '';
+            const d = new Date(isoStr);
+            if (isNaN(d.getTime())) return '';
+            const m = d.getMonth() + 1;
+            const day = d.getDate();
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${m}/${day} ${hh}:${mm}`;
+        }
+
+        function updateRindoStatusUI() {
+            const el = document.getElementById('rindoStatus');
+            if (!rindoWays || rindoWays.length === 0) {
+                el.innerHTML = '林道キャッシュ: 未保存';
+                return;
+            }
+            const namedCount = new Set(rindoWays.filter(w => w.name).map(w => w.name)).size;
+            const timeLabel = formatShortTimestamp(rindoUpdatedAt);
+            const namePart = namedCount > 0 ? `（名称あり ${namedCount}路線）` : '';
+            el.innerHTML = `<strong>オフライン保存済: ${rindoWays.length}区間${namePart}</strong><br>更新: ${timeLabel}（圏外でも表示可）`;
+        }
+
+        function drawRindoOnMap() {
+            if (rindoLayerGroup) { map.removeLayer(rindoLayerGroup); rindoLayerGroup = null; }
+            if (rindoLabelGroup) { map.removeLayer(rindoLabelGroup); rindoLabelGroup = null; }
+
+            const showLines = document.getElementById('toggleRindoShow').checked;
+            if (!showLines || rindoWays.length === 0) return;
+
+            rindoLayerGroup = L.layerGroup([], { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+            rindoLabelGroup = L.layerGroup().addTo(map);
+
+            // 1) 白い縁取り（地理院地図・林小班図レイヤー上でもくっきり表示）
+            rindoWays.forEach(way => {
+                L.polyline(way.latlngs, {
+                    pane: 'rindoPane',
+                    color: '#ffffff',
+                    weight: 6.5,
+                    opacity: 0.78,
+                    interactive: false
+                }).addTo(rindoLayerGroup);
+            });
+
+            // 2) ピンク単一色の本線 ＋ スマホでタップしやすい透明ヒット領域
+            rindoWays.forEach(way => {
+                const mainLine = L.polyline(way.latlngs, {
+                    pane: 'rindoPane',
+                    color: '#ff1493',
+                    weight: 3.5,
+                    opacity: 0.95,
+                    interactive: false
+                }).addTo(rindoLayerGroup);
+
+                const hitLine = L.polyline(way.latlngs, {
+                    pane: 'rindoPane',
+                    color: '#ff1493',
+                    weight: 16,
+                    opacity: 0.0,
+                    interactive: true
+                }).addTo(rindoLayerGroup);
+
+                hitLine.on('mouseover', () => {
+                    mainLine.setStyle({ weight: 5.5, color: '#c2185b' });
+                });
+                hitLine.on('mouseout', () => {
+                    mainLine.setStyle({ weight: 3.5, color: '#ff1493' });
+                });
+                hitLine.on('click', (ev) => {
+                    L.DomEvent.stopPropagation(ev);
+                    L.popup({ maxWidth: 270 })
+                        .setLatLng(ev.latlng)
+                        .setContent(buildRindoPopupHtml(way))
+                        .openOn(map);
+                });
+            });
+
+            renderRindoLabels();
+        }
+
+        function getRepresentativeRindoLabels() {
+            const namedWays = rindoWays
+                .filter(w => w.name && w.midLatLng)
+                .sort((a, b) => b.lengthM - a.lengthM);
+
+            const placed = [];
+            for (const way of namedWays) {
+                const tooCloseSameName = placed.some(p =>
+                    p.name === way.name && map.distance(p.midLatLng, way.midLatLng) < 400
+                );
+                if (tooCloseSameName) continue;
+                placed.push(way);
+            }
+            return placed;
+        }
+
+        function renderRindoLabels() {
+            if (!rindoLabelGroup) return;
+            rindoLabelGroup.clearLayers();
+            if (!document.getElementById('toggleRindoShow').checked) return;
+            if (!document.getElementById('toggleRindoLabel').checked) return;
+
+            const labelWays = getRepresentativeRindoLabels();
+            labelWays.forEach(way => {
+                const icon = L.divIcon({
+                    html: `<div class="rindo-label">${escapeHtml(way.name)}</div>`,
+                    className: 'rindo-label-wrapper',
+                    iconSize: [0, 0],
+                    iconAnchor: [0, 0]
+                });
+                L.marker(way.midLatLng, {
+                    icon: icon,
+                    interactive: false,
+                    zIndexOffset: 150
+                }).addTo(rindoLabelGroup);
+            });
+        }
+
+        function toggleRindoVisibility() {
+            drawRindoOnMap();
+        }
+
+        async function queryOverpassWithFallback(queryText) {
+            const errors = [];
+            for (const endpoint of OVERPASS_ENDPOINTS) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 22000);
+                try {
+                    const res = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                        body: 'data=' + encodeURIComponent(queryText),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timer);
+                    if (!res.ok) {
+                        errors.push(`${endpoint}: HTTP ${res.status}`);
+                        continue;
+                    }
+                    const json = await res.json();
+                    if (json && Array.isArray(json.elements)) return json;
+                    errors.push(`${endpoint}: 応答形式エラー`);
+                } catch (err) {
+                    clearTimeout(timer);
+                    errors.push(`${endpoint}: ${err.name === 'AbortError' ? 'タイムアウト' : err.message}`);
+                }
+            }
+            throw new Error(errors.join(' / ') || 'Overpass APIへの接続に失敗しました。');
+        }
+
+        async function fetchAndCacheRindo() {
+            if (rindoFetching) return;
+            if (!navigator.onLine) {
+                alert('現在オフラインのため新規取得できません。保存済みの林道キャッシュがあればそのまま表示されます。');
+                return;
+            }
+            if (map.getZoom() < MIN_RINDO_ZOOM) {
+                alert(`表示範囲が広すぎます。ズーム${MIN_RINDO_ZOOM}以上まで拡大してから「取得・保存」を押してください。`);
+                return;
+            }
+
+            rindoFetching = true;
+            const btn = document.getElementById('btnRindoFetch');
+            const statusEl = document.getElementById('rindoStatus');
+            btn.disabled = true;
+            btn.textContent = '⏳ 取得中...';
+            statusEl.innerHTML = 'OpenStreetMapから林道データを取得中...';
+
+            try {
+                const b = map.getBounds();
+                const sLat = b.getSouth().toFixed(5);
+                const wLng = b.getWest().toFixed(5);
+                const nLat = b.getNorth().toFixed(5);
+                const eLng = b.getEast().toFixed(5);
+
+                const query = `[out:json][timeout:20];
+(
+  way["highway"="track"](${sLat},${wLng},${nLat},${eLng});
+  way["highway"]["name"~"林道|作業道|林業"](${sLat},${wLng},${nLat},${eLng});
+  way["highway"]["alt_name"~"林道|作業道"](${sLat},${wLng},${nLat},${eLng});
+  way["highway"]["forestry"](${sLat},${wLng},${nLat},${eLng});
+);
+out body geom;`;
+
+                const data = await queryOverpassWithFallback(query);
+
+                const appendMode = document.getElementById('chkRindoAppend').checked;
+                const wayMap = new Map();
+                if (appendMode && rindoWays.length > 0) {
+                    rindoWays.forEach(w => wayMap.set(w.id, w));
+                }
+
+                let newlyAdded = 0;
+                for (const el of data.elements) {
+                    if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+                    const latlngs = el.geometry.map(pt => [pt.lat, pt.lon]);
+                    const tags = el.tags || {};
+                    const name = (tags.name || tags['name:ja'] || tags.alt_name || '').trim();
+                    const { lengthM, midLatLng } = computeLineLengthAndMid(latlngs);
+                    if (!wayMap.has(el.id)) newlyAdded++;
+                    wayMap.set(el.id, { id: el.id, latlngs, tags, name, lengthM, midLatLng });
+                }
+
+                rindoWays = Array.from(wayMap.values());
+                rindoUpdatedAt = new Date().toISOString();
+
+                try {
+                    await saveRindoToIDB({ updatedAt: rindoUpdatedAt, ways: rindoWays });
+                } catch (dbErr) {
+                    console.warn('IndexedDB保存エラー:', dbErr);
+                }
+
+                document.getElementById('toggleRindoShow').checked = true;
+                drawRindoOnMap();
+                updateRindoStatusUI();
+
+                if (rindoWays.length === 0) {
+                    alert('現在の表示範囲にOpenStreetMapの林道・作業道データが見つかりませんでした。');
+                }
+            } catch (error) {
+                console.error('林道データ取得エラー:', error);
+                alert('林道データの取得に失敗しました。通信状況をご確認のうえ、少し拡大して再度お試しください。\n詳細: ' + error.message);
+                updateRindoStatusUI();
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🛣️ 現在範囲を取得・保存';
+                rindoFetching = false;
+            }
+        }
+
+        async function clearRindoCache() {
+            if (rindoWays.length > 0 && !confirm('端末に保存された林道キャッシュを消去しますか？')) {
+                return;
+            }
+            rindoWays = [];
+            rindoUpdatedAt = null;
+            if (rindoLayerGroup) { map.removeLayer(rindoLayerGroup); rindoLayerGroup = null; }
+            if (rindoLabelGroup) { map.removeLayer(rindoLabelGroup); rindoLabelGroup = null; }
+            try {
+                await deleteRindoFromIDB();
+            } catch (e) {
+                console.warn('IndexedDB削除エラー:', e);
+            }
+            updateRindoStatusUI();
+        }
+
+        async function loadCachedRindoOnStartup() {
+            try {
+                const cached = await loadRindoFromIDB();
+                if (cached && Array.isArray(cached.ways) && cached.ways.length > 0) {
+                    rindoWays = cached.ways;
+                    rindoUpdatedAt = cached.updatedAt || null;
+                    drawRindoOnMap();
+                    updateRindoStatusUI();
+                }
+            } catch (e) {
+                console.warn('林道キャッシュ読み込みエラー:', e);
+            }
+        }
+        window.addEventListener('load', loadCachedRindoOnStartup);
     </script>
 </body>
 </html>
